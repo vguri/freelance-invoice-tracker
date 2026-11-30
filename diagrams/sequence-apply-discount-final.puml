@@ -1,0 +1,56 @@
+@startuml sequence-apply-discount-final
+title Apply Discount (final: State + Decorator + Observer)
+
+actor Freelancer
+boundary "invoices.html\n+ main.js" as page
+participant ": InvoiceController" as ic
+participant ": InvoiceBook\n(Model)" as book
+participant ": LocalStorageHandler" as store
+participant "invoice : Invoice" as inv
+participant "state : InvoiceState" as st
+participant "3 tables\n(Views)" as views
+
+Freelancer -> page : enter discount %, click "Apply discount"
+page -> ic : applyDiscount(invoiceId, percent)
+activate ic
+alt percent empty, < 0 or > 100
+  ic --> page : throw Error("invalid discount")
+  page --> Freelancer : red message
+else valid
+  ic -> book : applyDiscount(invoiceId, percent)
+  activate book
+  book -> store : load()
+  store --> book : data
+  book -> book : findInvoice(data, invoiceId)
+  book -> inv : applyDiscount(percent)
+  activate inv
+  inv -> st : canApplyDiscount()
+  alt PaidState (false)
+    inv --> page : throw Error("a PAID invoice can't get a discount")
+    page --> Freelancer : red message, nothing saved
+  else any other state (true)
+    create participant ": DiscountDecorator" as disc
+    inv -> disc : new DiscountDecorator(billing, percent)
+    inv -> inv : billing = the decorator
+    deactivate inv
+    book -> book : saveAndNotify(data)
+    book -> store : save(data)
+    book -> views : update(invoices)
+    book -> inv : calculateTotal()
+    inv -> disc : calculateTotal()
+    disc -> disc : t = inner.calculateTotal()   (1050 with the fee inside)\nt - t * percent / 100 = 945
+    disc --> inv : 945
+    inv --> book : 945
+    book --> ic : 945
+    deactivate book
+    ic --> page : 945
+    page --> Freelancer : green "Discount applied. New total: €945."
+  end
+end
+deactivate ic
+
+note right of disc
+  The order is no longer hard-coded in calculateTotal():
+  it is the order the decorators were wrapped in.
+end note
+@enduml

@@ -1,0 +1,57 @@
+@startuml sequence-create-invoice-final
+title Create Invoice and Compute Total (final: Factory Method + Strategy + State + Observer)
+
+actor Freelancer
+boundary "invoices.html\n+ main.js" as page
+participant ": InvoiceController" as ic
+participant ": InvoiceBook\n(Model)" as book
+participant ": InvoiceFactory" as fac
+participant ": LocalStorageHandler" as store
+participant "billingFromData()" as bfd
+participant "3 tables\n(Views)" as views
+
+Freelancer -> page : pick project, dates, billing type\nand rates, then submit
+page -> ic : createInvoice(form)
+activate ic
+alt no project picked
+  ic --> page : throw Error("add a project first")
+  page --> Freelancer : red message
+else project picked
+  ic -> book : create(form)
+  activate book
+  book -> fac : add(form)
+  activate fac
+  fac -> store : load()
+  store --> fac : data
+  fac -> fac : createRecord(data.nextId, form, data)\nfind project by projectId
+  fac -> bfd : billingFromData(form)
+  create participant "billing : FixedStrategy\n(or Hourly / Retainer)" as strat
+  bfd -> strat : new FixedStrategy(1000)
+  bfd --> fac : billing
+  create participant "invoice : Invoice" as inv
+  fac -> inv : new Invoice(id, project, issueDate, dueDate, billing)
+  inv -> inv : setState(new DraftState())\nstatus = "DRAFT"
+  fac -> store : save(data)
+  fac --> book : invoice
+  deactivate fac
+  book -> book : refresh() -> notify(list())
+  book -> views : update(invoices)
+  activate views
+  views -> inv : calculateTotal()
+  inv -> strat : calculateTotal()
+  strat --> inv : 1000
+  inv --> views : 1000
+  views --> Freelancer : new row "DRAFT  €1,000"
+  deactivate views
+  book --> ic : invoice
+  deactivate book
+  ic --> page : invoice
+  page --> Freelancer : green "Invoice #5 created as DRAFT."
+end
+deactivate ic
+
+note right of strat
+  No switch on billingType any more:
+  the invoice asks its Strategy for the total.
+end note
+@enduml

@@ -1,0 +1,53 @@
+@startuml sequence-state-transition-final
+title Send Invoice / Mark as Paid (final: State + Observer)
+
+actor Freelancer
+boundary "invoices.html\n+ main.js" as page
+participant ": InvoiceController" as ic
+participant ": InvoiceBook\n(Model)" as book
+participant ": LocalStorageHandler" as store
+participant "invoice : Invoice" as inv
+participant "state : InvoiceState\n(DraftState / SentState /\nOverdueState / PaidState)" as st
+participant "3 tables\n(Views)" as views
+
+Freelancer -> page : click "Send" or "Mark paid"
+page -> ic : changeStatus(invoiceId, "SENT" or "PAID")
+activate ic
+ic -> book : changeStatus(invoiceId, newStatus)
+activate book
+book -> store : load()
+store --> book : data
+book -> book : toInvoice(plain) for each\n(stateFromName rebuilds the state object)
+book -> book : findInvoice(data, invoiceId)
+book -> inv : changeStatus(newStatus)
+activate inv
+alt newStatus == "SENT"
+  inv -> st : send(invoice)
+else newStatus == "PAID"
+  inv -> st : pay(invoice)
+end
+alt the current state allows the move\n(Draft.send, Sent.pay, Overdue.pay)
+  st -> inv : setState(new SentState() / new PaidState())
+  inv -> inv : status = state.name
+  inv --> book
+  deactivate inv
+  book -> book : saveAndNotify(data)
+  book -> store : save(data)
+  book -> views : update(invoices)
+  views --> Freelancer : row moves (e.g. into the Paid table)
+  book --> ic : invoice
+  deactivate book
+  ic --> page : invoice
+  page --> Freelancer : green "Invoice #5 is now PAID."
+else not allowed (the base InvoiceState method runs)
+  st --> page : throw Error("illegal status change: PAID to SENT")
+  page --> Freelancer : red message, nothing saved
+end
+deactivate ic
+
+note over st
+  The if/else chain of allowed moves is gone.
+  Each state class only writes the moves it allows;
+  a new status is a new class.
+end note
+@enduml
