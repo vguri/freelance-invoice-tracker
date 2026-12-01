@@ -1,16 +1,16 @@
-// Handles what the projects page asks for: adding a project and listing them.
-// The storage and the factory are passed in from main.js (Dependency Inversion).
+// The Controller for the projects page (MVC).
+// It turns the chosen client into a number and calls the Model.
+// The ProjectBook tells the Views when the list changes.
 export class ProjectController {
-    constructor(store, factory) {
-        this.store = store;
-        this.factory = factory;
+    constructor(book) {
+        this.book = book;
     }
 
-    createProject(name, clientId) {
-        return this.factory.add({ name, clientId });
-    }
-
-    listProjects() {
-        return this.store.load().projects;
+    createProject(name, clientIdText) {
+        const clientId = Number(clientIdText);
+        if (!clientId) {
+            throw new Error("add a client first");
+        }
+        return this.book.add(name.trim(), clientId);
     }
 }
