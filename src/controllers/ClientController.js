@@ -1,17 +1,13 @@
-// Handles what the clients page asks for: adding a client and listing them.
-// The storage and the factory are passed in from main.js (Dependency Inversion),
-// so this controller doesn't create its own storage and doesn't call "new Client" itself.
+// The Controller for the clients page (MVC).
+// It decides what the user's input means (it trims the spaces) and calls the Model.
+// It doesn't read or save anything itself and never draws on the page:
+// the ClientBook tells the Views when the list changes.
 export class ClientController {
-    constructor(store, factory) {
-        this.store = store;
-        this.factory = factory;
+    constructor(book) {
+        this.book = book;
     }
 
     createClient(name, email) {
-        return this.factory.add({ name, email });
-    }
-
-    listClients() {
-        return this.store.load().clients;
+        return this.book.add(name.trim(), email.trim());
     }
 }
