@@ -1,0 +1,87 @@
+@startuml sequence-add-client-project-final
+title Add Client and Project (final: MVC + Factory Method + Observer)
+
+actor Freelancer
+boundary "clients.html\n+ main.js" as cpage
+boundary "projects.html\n+ main.js" as ppage
+participant ": ClientController" as cc
+participant ": ProjectController" as pc
+participant ": ClientBook\n(Model)" as cb
+participant ": ProjectBook\n(Model)" as pb
+participant ": ClientFactory" as cf
+participant ": ProjectFactory" as pf
+participant ": LocalStorageHandler" as store
+participant ": ClientTable\n(View)" as ct
+participant ": ProjectTable\n(View)" as pt
+
+== 1. Add a client ==
+Freelancer -> cpage : fill in name, email and submit
+cpage -> cc : createClient(name, email)
+activate cc
+cc -> cb : add(name.trim(), email.trim())
+activate cb
+cb -> cf : add({name, email})
+activate cf
+cf -> store : load()
+store --> cf : data
+cf -> cf : createRecord(data.nextId, fields, data)
+alt name or email missing
+  cf --> cpage : throw Error("name and email are required")
+  cpage --> Freelancer : red message, nothing saved
+else valid
+  create participant "client : Client" as client
+  cf -> client : new Client(id, name, email)
+  cf -> cf : data.nextId++, push to data.clients
+  cf -> store : save(data)
+  cf --> cb : client
+  deactivate cf
+  cb -> cb : refresh() -> notify(list())
+  cb -> ct : update(clients)
+  ct --> Freelancer : table redrawn with the new client
+  cb --> cc : client
+  deactivate cb
+  cc --> cpage : client
+  cpage --> Freelancer : green "Client \"Bardhi Design\" added."
+end
+deactivate cc
+
+== 2. Add a project for that client ==
+Freelancer -> ppage : pick client, type project name, submit
+ppage -> pc : createProject(name, clientIdText)
+activate pc
+pc -> pc : clientId = Number(clientIdText)
+alt no client picked (clientId is 0)
+  pc --> ppage : throw Error("add a client first")
+  ppage --> Freelancer : red message
+else client picked
+  pc -> pb : add(name.trim(), clientId)
+  activate pb
+  pb -> pf : add({name, clientId})
+  activate pf
+  pf -> store : load()
+  store --> pf : data
+  pf -> pf : createRecord(data.nextId, fields, data)\nfind client by clientId
+  alt client not found / name empty
+    pf --> ppage : throw Error("client not found" / "project name is required")
+    ppage --> Freelancer : red message, nothing saved
+  else valid
+    create participant "project : Project" as project
+    pf -> project : new Project(id, name, client)
+    pf -> store : save(data)
+    pf --> pb : project
+    deactivate pf
+    pb -> pb : refresh() -> notify(list())
+    pb -> pt : update(projects)
+    pb --> pc : project
+    deactivate pb
+    pc --> ppage : project
+    ppage --> Freelancer : green "Project \"Website redesign\" added for Bardhi Design."
+  end
+end
+deactivate pc
+
+note over cc, pc
+  The controllers only check the input and call the Model.
+  They never touch storage and never redraw a table.
+end note
+@enduml

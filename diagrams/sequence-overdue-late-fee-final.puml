@@ -1,0 +1,88 @@
+@startuml sequence-overdue-late-fee-final
+title Overdue Check and Late Fee (final: State + Decorator + Observer)
+
+actor Freelancer
+boundary "invoices.html\n+ main.js" as page
+participant ": InvoiceController" as ic
+participant ": InvoiceBook\n(Model)" as book
+participant ": LocalStorageHandler" as store
+participant "invoice : Invoice" as inv
+participant "state : SentState /\nOverdueState" as st
+participant "3 tables\n(Views)" as views
+
+== 1. Mark overdue invoices ==
+Freelancer -> page : pick today's date, click "Check overdue"
+page -> ic : runOverdueCheck(today)
+activate ic
+alt no date picked (isNaN(today))
+  ic --> page : throw Error("pick a date first")
+  page --> Freelancer : red message
+else date picked
+  ic -> book : runOverdueCheck(today)
+  activate book
+  book -> store : load()
+  store --> book : data
+  book -> book : toInvoice(plain) for each
+  loop for each invoice
+    book -> inv : checkOverdue(today)
+    opt today > dueDate
+      inv -> st : markOverdue(invoice)
+      note right of st : only SentState reacts:\nsetState(new OverdueState())\nthe other states do nothing
+    end
+  end
+  book -> book : saveAndNotify(data)
+  book -> store : save(data)
+  book -> views : update(invoices)
+  views --> Freelancer : invoice appears in the Overdue table
+  book --> ic : invoices
+  deactivate book
+  ic --> page : invoices
+  page --> Freelancer : green "Overdue check done."
+end
+deactivate ic
+
+== 2. Add a late fee ==
+Freelancer -> page : enter fee amount, click "Add late fee"
+page -> ic : applyLateFee(invoiceId, amount)
+activate ic
+alt amount empty or <= 0
+  ic --> page : throw Error("invalid late fee")
+  page --> Freelancer : red message
+else valid amount
+  ic -> book : applyLateFee(invoiceId, amount)
+  activate book
+  book -> store : load()
+  store --> book : data
+  book -> book : findInvoice(data, invoiceId)
+  book -> inv : applyLateFee(amount)
+  activate inv
+  inv -> st : canAddLateFee()
+  alt state is not OVERDUE (false)
+    inv --> page : throw Error("a late fee can only be added to an OVERDUE invoice")
+    page --> Freelancer : red message, nothing saved
+  else OverdueState (true)
+    create participant ": LateFeeDecorator" as fee
+    inv -> fee : new LateFeeDecorator(billing, amount)
+    inv -> inv : billing = the decorator
+    deactivate inv
+    book -> book : saveAndNotify(data)
+    book -> store : save(data)
+    book -> views : update(invoices)
+    book -> inv : calculateTotal()
+    inv -> fee : calculateTotal()
+    fee -> fee : inner.calculateTotal() + amount\n1000 + 50 = 1050
+    fee --> inv : 1050
+    inv --> book : 1050
+    book --> ic : 1050
+    deactivate book
+    ic --> page : 1050
+    page --> Freelancer : green "Late fee added. New total: €1,050."
+  end
+end
+deactivate ic
+
+note right of fee
+  Risk 2 fixed: the State decides IF a fee is allowed,
+  the Decorator decides HOW it changes the total.
+end note
+@enduml

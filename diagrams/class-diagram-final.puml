@@ -1,453 +1,352 @@
 @startuml class-diagram-final
-title Freelance Invoice Tracker - Final Class Diagram (Part 2, after the patterns)
+title Freelance Invoice Tracker - Final Class Diagram (Part 2, after the patterns and MVC)
+
 skinparam classAttributeIconSize 0
 skinparam packageStyle rectangle
 skinparam nodesep 40
 skinparam ranksep 60
 hide empty members
+
 ' =========================
 ' Composition root
 ' =========================
 class "main.js" as Main <<module>> {
-  - 
-storage : LocalStorageHandler
-  - 
-invoiceBook : InvoiceBook
-  - 
-clientController : ClientController
-  - 
-projectController : ProjectController
-  - 
-invoiceController : InvoiceController
-  - 
-showMessage(text : string, ok : boolean) : void
-  - 
-run(action : function) : any
+  - storage : LocalStorageHandler
+  - clientBook : ClientBook
+  - projectBook : ProjectBook
+  - invoiceBook : InvoiceBook
+  - clientController : ClientController
+  - projectController : ProjectController
+  - invoiceController : InvoiceController
+  - showMessage(text : string, ok : boolean) : void
+  - run(action : function) : any
 }
 note left of Main
-  
-creates ONE LocalStorageHandler, the
-  
-factories and the InvoiceBook, and passes
-  
-them into the controllers (DIP).
-  
-Subscribes the 3 tables to the InvoiceBook.
+  creates ONE LocalStorageHandler, the factories,
+  the 3 Models and the 3 Controllers (DIP),
+  subscribes the Views to the Models,
+  and passes each click to a Controller.
+  It never draws a table itself.
 end note
+
 ' =========================
-' Controllers
+' MVC Controllers
 ' =========================
-package "UI Controllers" {
-  
-class ClientController {
-    - 
-store : LocalStorageHandler
-    - 
-factory : ClientFactory
-    + 
-ClientController(store, factory)
-    + 
-createClient(name : string, email : string) : Client
-    + 
-listClients() : Client[]
-  
+package "Controllers (MVC Controller)" {
+  class ClientController {
+    - book : ClientBook
+    + ClientController(book : ClientBook)
+    + createClient(name : string, email : string) : Client
+  }
+  class ProjectController {
+    - book : ProjectBook
+    + ProjectController(book : ProjectBook)
+    + createProject(name : string, clientIdText : string) : Project
+  }
+  class InvoiceController {
+    - book : InvoiceBook
+    + InvoiceController(book : InvoiceBook)
+    + createInvoice(form : object) : Invoice
+    + changeStatus(invoiceId : number, newStatus : string) : Invoice
+    + applyLateFee(invoiceId : number, amount : number) : number
+    + applyDiscount(invoiceId : number, percent : number) : number
+    + runOverdueCheck(today : Date) : Invoice[]
+  }
 }
-  
-class ProjectController {
-    - 
-store : LocalStorageHandler
-    - 
-factory : ProjectFactory
-    + 
-ProjectController(store, factory)
-    + 
-createProject(name : string, clientId : number) : Project
-    + 
-listProjects() : Project[]
-  
-}
-  
-class InvoiceController {
-    - 
-store : LocalStorageHandler
-    - 
-factory : InvoiceFactory
-    - 
-book : InvoiceBook
-    + 
-InvoiceController(store, factory, book)
-    - 
-toInvoice(plain : object) : Invoice
-    - 
-loadData() : object
-    - 
-findInvoice(data : object, invoiceId : number) : Invoice
-    - 
-saveAndNotify(data : object) : void
-    + 
-refresh() : void
-    + 
-createInvoice(form : object) : Invoice
-    + 
-listInvoices() : Invoice[]
-    + 
-changeStatus(invoiceId : number, newStatus : string) : Invoice
-    + 
-applyLateFee(invoiceId : number, amount : number) : number
-    + 
-applyDiscount(invoiceId : number, percent : number) : number
-    + 
-runOverdueCheck(today : Date) : Invoice[]
-  
-}
-}
-package "Storage" {
-  
-class LocalStorageHandler {
-    - 
-key : string
-    + 
-LocalStorageHandler(key : string)
-    + 
-load() : object
-    + 
-save(data : object) : void
-  
-}
-}
-' =========================
-' Factory Method
-' =========================
-package "Factory Method" {
-  
-abstract class RecordFactory <<Creator>> {
-    - 
-store : LocalStorageHandler
-    - 
-listName : string
-    + 
-RecordFactory(store, listName : string)
-    + 
-add(fields : object) : object
-    + 
-{abstract} createRecord(id : number, fields : object, data : object) : object
-  
-}
-  
-class ClientFactory {
-    + 
-createRecord(id, fields, data) : Client
-  
-}
-  
-class ProjectFactory {
-    + 
-createRecord(id, fields, data) : Project
-  
-}
-  
-class InvoiceFactory {
-    + 
-createRecord(id, form, data) : Invoice
-  
-}
-}
-note bottom of RecordFactory
-  
-add(): load data, id = nextId,
-  
-record = createRecord(...)  <- factory method,
-  
-push to data[listName], save
+note bottom of InvoiceController
+  only checks the input (fee > 0, discount 0-100,
+  a date is picked) and calls the Model.
+  No storage, never redraws.
 end note
+
+' =========================
+' MVC Views
+' =========================
+package "Views (MVC View)" {
+  class ClientTable {
+    - tbody : HTMLElement
+    + ClientTable(tbodyId : string)
+    + update(clients : Client[]) : void
+  }
+  class ProjectTable {
+    - tbody : HTMLElement
+    + ProjectTable(tbodyId : string)
+    + update(projects : Project[]) : void
+  }
+  class OptionsList {
+    - select : HTMLElement
+    - label : function
+    - emptyText : string
+    + OptionsList(selectId : string, label : function, emptyText : string)
+    + update(items : object[]) : void
+  }
+  class AllInvoicesTable {
+    - tbody : HTMLElement
+    + AllInvoicesTable(tbodyId : string)
+    + update(invoices : Invoice[]) : void
+  }
+  class StatusTable {
+    - tbody : HTMLElement
+    - status : string
+    + StatusTable(tbodyId : string, status : string)
+    + update(invoices : Invoice[]) : void
+  }
+}
+note bottom of StatusTable
+  used twice: "OVERDUE" table and "PAID" table
+end note
+note bottom of OptionsList
+  used twice: client dropdown (projects page),
+  project dropdown (invoices page)
+end note
+
 ' =========================
 ' Observer
 ' =========================
 package "Observer" {
-  
-class InvoiceBook <<Subject>> {
-    - 
-observers : InvoiceObserver[]
-    + 
-subscribe(observer : InvoiceObserver) : void
-    + 
-unsubscribe(observer : InvoiceObserver) : void
-    + 
-changed(invoices : Invoice[]) : void
-  
+  abstract class Subject <<Subject>> {
+    - observers : Observer[]
+    + subscribe(observer : Observer) : void
+    + unsubscribe(observer : Observer) : void
+    + notify(items : object[]) : void
+  }
+  abstract class Observer <<Observer>> {
+    + {abstract} update(items : object[]) : void
+  }
 }
-  
-abstract class InvoiceObserver <<Observer>> {
-    + 
-{abstract} update(invoices : Invoice[]) : void
-  
+
+package "Storage" {
+  class LocalStorageHandler {
+    - key : string
+    + LocalStorageHandler(key : string)
+    + load() : object
+    + save(data : object) : void
+  }
 }
-  
-class AllInvoicesTable {
-    - 
-tbody : HTMLElement
-    + 
-AllInvoicesTable(tbodyId : string)
-    + 
-update(invoices : Invoice[]) : void
-  
+
+' =========================
+' Factory Method
+' =========================
+package "Factory Method" {
+  abstract class RecordFactory <<Creator>> {
+    - store : LocalStorageHandler
+    - listName : string
+    + RecordFactory(store, listName : string)
+    + add(fields : object) : object
+    + {abstract} createRecord(id : number, fields : object, data : object) : object
+  }
+  class ClientFactory {
+    + createRecord(id, fields, data) : Client
+  }
+  class ProjectFactory {
+    + createRecord(id, fields, data) : Project
+  }
+  class InvoiceFactory {
+    + createRecord(id, form, data) : Invoice
+  }
 }
-  
-class StatusTable {
-    - 
-tbody : HTMLElement
-    - 
-status : string
-    + 
-StatusTable(tbodyId : string, status : string)
-    + 
-update(invoices : Invoice[]) : void
-  
-}
-}
-note bottom of StatusTable
-  
-used twice: "OVERDUE" table and "PAID" table
+note bottom of RecordFactory
+  add(): load data, id = nextId,
+  record = createRecord(...)  <- factory method,
+  push to data[listName], save
 end note
+
 ' =========================
-' Domain model
+' MVC Models
 ' =========================
-package "Domain Model" {
-  
-class Client {
-    - 
-id : number
-    - 
-name : string
-    - 
-email : string
-    + 
-Client(id, name, email)
-  
+package "Models (MVC Model)" {
+  class ClientBook <<Model>> {
+    - store : LocalStorageHandler
+    - factory : ClientFactory
+    + ClientBook(store, factory)
+    + list() : Client[]
+    + add(name : string, email : string) : Client
+    + refresh() : void
+  }
+  class ProjectBook <<Model>> {
+    - store : LocalStorageHandler
+    - factory : ProjectFactory
+    + ProjectBook(store, factory)
+    + list() : Project[]
+    + add(name : string, clientId : number) : Project
+    + refresh() : void
+  }
+  class InvoiceBook <<Model>> {
+    - store : LocalStorageHandler
+    - factory : InvoiceFactory
+    + InvoiceBook(store, factory)
+    - toInvoice(plain : object) : Invoice
+    - loadData() : object
+    - findInvoice(data : object, invoiceId : number) : Invoice
+    - saveAndNotify(data : object) : void
+    + list() : Invoice[]
+    + refresh() : void
+    + create(form : object) : Invoice
+    + changeStatus(invoiceId : number, newStatus : string) : Invoice
+    + applyLateFee(invoiceId : number, amount : number) : number
+    + applyDiscount(invoiceId : number, percent : number) : number
+    + runOverdueCheck(today : Date) : Invoice[]
+  }
+  class Client {
+    - id : number
+    - name : string
+    - email : string
+    + Client(id, name, email)
+  }
+  class Project {
+    - id : number
+    - name : string
+    - client : Client
+    + Project(id, name, client : Client)
+  }
+  class Invoice <<Context>> {
+    - id : number
+    - project : Project
+    - issueDate : string
+    - dueDate : string
+    - status : string
+    - state : InvoiceState
+    - billing : BillingStrategy
+    + Invoice(id, project, issueDate, dueDate, billing : BillingStrategy)
+    + setState(state : InvoiceState) : void
+    + calculateTotal() : number
+    + send() : void
+    + pay() : void
+    + changeStatus(newStatus : string) : void
+    + checkOverdue(today : Date) : void
+    + applyLateFee(amount : number) : void
+    + applyDiscount(percent : number) : void
+    + toDisplayString() : string
+  }
 }
-  
-class Project {
-    - 
-id : number
-    - 
-name : string
-    - 
-client : Client
-    + 
-Project(id, name, client : Client)
-  
-}
-  
-class Invoice <<Context>> {
-    - 
-id : number
-    - 
-project : Project
-    - 
-issueDate : string
-    - 
-dueDate : string
-    - 
-status : string
-    - 
-state : InvoiceState
-    - 
-billing : BillingStrategy
-    + 
-Invoice(id, project, issueDate, dueDate, billing : BillingStrategy)
-    + 
-setState(state : InvoiceState) : void
-    + 
-calculateTotal() : number
-    + 
-send() : void
-    + 
-pay() : void
-    + 
-changeStatus(newStatus : string) : void
-    + 
-checkOverdue(today : Date) : void
-    + 
-applyLateFee(amount : number) : void
-    + 
-applyDiscount(percent : number) : void
-    + 
-toDisplayString() : string
-  
-}
-}
+
+
 ' =========================
 ' State
 ' =========================
-package "State" {
-  
-abstract class InvoiceState <<State>> {
-    - 
-name : string
-    + 
-send(invoice : Invoice) : void
-    + 
-pay(invoice : Invoice) : void
-    + 
-markOverdue(invoice : Invoice) : void
-    + 
-canAddLateFee() : boolean
-    + 
-canApplyDiscount() : boolean
-  
-}
-  
-class DraftState {
-    + 
-send(invoice) : void
-  
-}
-  
-class SentState {
-    + 
-pay(invoice) : void
-    + 
-markOverdue(invoice) : void
-  
-}
-  
-class OverdueState {
-    + 
-pay(invoice) : void
-    + 
-canAddLateFee() : boolean
-  
-}
-  
-class PaidState {
-    + 
-canApplyDiscount() : boolean
-  
-}
-  
-class stateFromName <<function>> {
-    + 
-stateFromName(name : string) : InvoiceState
-  
-}
+package "State (inside the Model)" {
+  abstract class InvoiceState <<State>> {
+    - name : string
+    + send(invoice : Invoice) : void
+    + pay(invoice : Invoice) : void
+    + markOverdue(invoice : Invoice) : void
+    + canAddLateFee() : boolean
+    + canApplyDiscount() : boolean
+  }
+  class DraftState {
+    + send(invoice) : void
+  }
+  class SentState {
+    + pay(invoice) : void
+    + markOverdue(invoice) : void
+  }
+  class OverdueState {
+    + pay(invoice) : void
+    + canAddLateFee() : boolean
+  }
+  class PaidState {
+    + canApplyDiscount() : boolean
+  }
+  class stateFromName <<function>> {
+    + stateFromName(name : string) : InvoiceState
+  }
 }
 note bottom of InvoiceState
-  
-base: send()/pay() throw "illegal status change",
-  
-markOverdue() does nothing,
-  
-canAddLateFee() false, canApplyDiscount() true
-  
-DRAFT -> SENT -> PAID, SENT -> OVERDUE -> PAID
+  base: send()/pay() throw "illegal status change",
+  markOverdue() does nothing,
+  canAddLateFee() false, canApplyDiscount() true
+  DRAFT -> SENT -> PAID, SENT -> OVERDUE -> PAID
 end note
+
 ' =========================
 ' Strategy + Decorator
 ' =========================
-package "Strategy + Decorator" {
-  
-abstract class BillingStrategy <<Strategy / Component>> {
-    - 
-billingType : string
-    + 
-{abstract} calculateTotal() : number
-    + 
-{abstract} describe() : string
-  
+package "Strategy + Decorator (inside the Model)" {
+  abstract class BillingStrategy <<Strategy / Component>> {
+    - billingType : string
+    + {abstract} calculateTotal() : number
+    + {abstract} describe() : string
+  }
+  class HourlyStrategy {
+    - hourlyRate : number
+    - hoursLogged : number
+    + calculateTotal() : number
+    + describe() : string
+  }
+  class FixedStrategy {
+    - fixedAmount : number
+    + calculateTotal() : number
+    + describe() : string
+  }
+  class RetainerStrategy {
+    - monthlyRate : number
+    - months : number
+    + calculateTotal() : number
+    + describe() : string
+  }
+  abstract class BillingDecorator <<Decorator>> {
+    - inner : BillingStrategy
+    + calculateTotal() : number
+    + describe() : string
+  }
+  class LateFeeDecorator {
+    - amount : number
+    + calculateTotal() : number
+    + describe() : string
+  }
+  class DiscountDecorator {
+    - percent : number
+    + calculateTotal() : number
+    + describe() : string
+  }
+  class billingFromData <<function>> {
+    + billingFromData(data : object) : BillingStrategy
+  }
 }
-  
-class HourlyStrategy {
-    - 
-hourlyRate : number
-    - 
-hoursLogged : number
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-class FixedStrategy {
-    - 
-fixedAmount : number
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-class RetainerStrategy {
-    - 
-monthlyRate : number
-    - 
-months : number
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-abstract class BillingDecorator <<Decorator>> {
-    - 
-inner : BillingStrategy
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-class LateFeeDecorator {
-    - 
-amount : number
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-class DiscountDecorator {
-    - 
-percent : number
-    + 
-calculateTotal() : number
-    + 
-describe() : string
-  
-}
-  
-class billingFromData <<function>> {
-    + 
-billingFromData(data : object) : BillingStrategy
-  
-}
-}
+
 ' =========================
 ' Relationships
 ' =========================
 Main --> "1" LocalStorageHandler
-Main --> "1" InvoiceBook
+Main --> ClientBook
+Main --> ProjectBook
+Main --> InvoiceBook
 Main --> ClientController
 Main --> ProjectController
 Main --> InvoiceController
 Main ..> ClientFactory : <<create>>
 Main ..> ProjectFactory : <<create>>
 Main ..> InvoiceFactory : <<create>>
+Main ..> ClientTable : <<create>>
+Main ..> ProjectTable : <<create>>
+Main ..> OptionsList : <<create>>
 Main ..> AllInvoicesTable : <<create>>
 Main ..> StatusTable : <<create>>
-ClientController --> LocalStorageHandler
-ClientController --> ClientFactory
-ProjectController --> LocalStorageHandler
-ProjectController --> ProjectFactory
-InvoiceController --> LocalStorageHandler
-InvoiceController --> InvoiceFactory
-InvoiceController --> InvoiceBook : notifies >
-InvoiceController ..> stateFromName
-InvoiceController ..> billingFromData
+
+ClientController --> "1" ClientBook : calls >
+ProjectController --> "1" ProjectBook : calls >
+InvoiceController --> "1" InvoiceBook : calls >
+
+Subject <|-- ClientBook
+Subject <|-- ProjectBook
+Subject <|-- InvoiceBook
+Subject o--> "0..*" Observer : observers
+Observer <|-- ClientTable
+Observer <|-- ProjectTable
+Observer <|-- OptionsList
+Observer <|-- AllInvoicesTable
+Observer <|-- StatusTable
+
+ClientBook --> LocalStorageHandler
+ClientBook --> ClientFactory
+ProjectBook --> LocalStorageHandler
+ProjectBook --> ProjectFactory
+InvoiceBook --> LocalStorageHandler
+InvoiceBook --> InvoiceFactory
+InvoiceBook --> "0..*" Invoice : loads, saves
+InvoiceBook ..> stateFromName
+InvoiceBook ..> billingFromData
+
 RecordFactory --> LocalStorageHandler
 RecordFactory <|-- ClientFactory
 RecordFactory <|-- ProjectFactory
@@ -456,18 +355,18 @@ ClientFactory ..> Client : <<create>>
 ProjectFactory ..> Project : <<create>>
 InvoiceFactory ..> Invoice : <<create>>
 InvoiceFactory ..> billingFromData
-InvoiceBook o--> "0..*" InvoiceObserver : observers
-InvoiceObserver <|-- AllInvoicesTable
-InvoiceObserver <|-- StatusTable
+
 Project "0..*" --> "1" Client : client
 Invoice "0..*" --> "1" Project : project
 Invoice --> "1" InvoiceState : state
 Invoice --> "1" BillingStrategy : billing
+
 InvoiceState <|-- DraftState
 InvoiceState <|-- SentState
 InvoiceState <|-- OverdueState
 InvoiceState <|-- PaidState
 stateFromName ..> InvoiceState : <<create>>
+
 BillingStrategy <|-- HourlyStrategy
 BillingStrategy <|-- FixedStrategy
 BillingStrategy <|-- RetainerStrategy
@@ -478,4 +377,5 @@ BillingDecorator <|-- DiscountDecorator
 billingFromData ..> BillingStrategy : <<create>>
 Invoice ..> LateFeeDecorator : <<create>>
 Invoice ..> DiscountDecorator : <<create>>
+
 @enduml
